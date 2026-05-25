@@ -1,4 +1,5 @@
 import Foundation
+import os.log
 
 enum MessageType {
     case request
@@ -38,6 +39,25 @@ struct DebugMessage: Identifiable {
         let formatter = DateFormatter()
         formatter.dateFormat = "HH:mm:ss.SSS"
         return formatter.string(from: timestamp)
+    }
+
+    init(timestamp: Date, type: MessageType, content: String) {
+        self.timestamp = timestamp
+        self.type = type
+        self.content = content
+
+        // 同时输出到 Xcode Console
+        let logger = Logger(subsystem: "com.polaroid.RTSP", category: "RTSP")
+        let message = "\(type.icon) \(content)"
+
+        switch type {
+        case .error:
+            logger.error("\(message)")
+        case .info, .request, .response:
+            logger.info("\(message)")
+        case .rtpPacket:
+            logger.debug("\(message)")
+        }
     }
 }
 

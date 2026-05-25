@@ -185,7 +185,10 @@ class RTSPPlayerViewModel: ObservableObject {
     private func handleRTPPacket(_ packet: RTPPacket) async {
         if let nalUnits = nalParser.parseH264Payload(packet.payload) {
             for nalUnit in nalUnits {
-                addDebugMessage(.rtpPacket, "NAL Unit: 类型=\(nalUnit.type), 大小=\(nalUnit.data.count) 字节")
+                // 只记录关键帧和错误，减少日志量
+                if nalUnit.type == .idr || nalUnit.type == .sps || nalUnit.type == .pps {
+                    addDebugMessage(.info, "NAL Unit: 类型=\(nalUnit.type), 大小=\(nalUnit.data.count) 字节")
+                }
 
                 // 如果解码器已配置，解码 NAL unit
                 if isDecoderConfigured {
