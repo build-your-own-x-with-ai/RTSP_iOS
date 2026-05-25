@@ -32,6 +32,10 @@ class VideoRenderer: ObservableObject {
             return
         }
 
+        // 打印 pixelBuffer 信息
+        let width = CVPixelBufferGetWidth(pixelBuffer)
+        let height = CVPixelBufferGetHeight(pixelBuffer)
+
         // 创建或更新 format description
         if formatDescription == nil {
             var newFormatDescription: CMFormatDescription?
@@ -43,6 +47,7 @@ class VideoRenderer: ObservableObject {
 
             if status == noErr, let formatDesc = newFormatDescription {
                 formatDescription = formatDesc
+                notifyDebug(DebugMessage(timestamp: Date(), type: .info, content: "渲染器 format description 创建成功，分辨率: \(width)x\(height)"))
             } else {
                 notifyDebug(DebugMessage(timestamp: Date(), type: .error, content: "创建 format description 失败: \(status)"))
                 return
