@@ -15,6 +15,7 @@ struct RTPPacket {
 }
 
 actor RTPReceiver {
+    private var listener: NWListener?
     private var connection: NWConnection?
     private var isReceiving = false
     private var expectedSequence: UInt16 = 0
@@ -38,33 +39,79 @@ actor RTPReceiver {
     }
 
     func startReceiving(port: Int) async throws {
-        let endpoint = NWEndpoint.hostPort(host: .ipv4(.any), port: NWEndpoint.Port(integerLiteral: UInt16(port)))
         let parameters = NWParameters.udp
         parameters.allowLocalEndpointReuse = true
+        parameters.requiredLocalEndpoint = NWEndpoint.hostPort(
+            host: .ipv4(.any),
+            port: NWEndpoint.Port(integerLiteral: UInt16(port))
+        )
 
-        let connection = NWConnection(to: endpoint, using: parameters)
-        self.connection = connection
+        guard let listener = try? NWListener(using: parameters) else {
+            await notifyDebug(DebugMessage(timestamp: Date(), type: .error, content: "无法创建 UDP 监听器"))
+            throw RTSPError.connectionFailed
+        }
+
+        self.listener = listener
         self.isReceiving = true
 
         await notifyDebug(DebugMessage(timestamp: Date(), type: .info, content: "开始监听 UDP 端口 \(port)"))
 
-        connection.stateUpdateHandler = { [weak self] state in
+        listener.stateUpdateHandler = { [weak self] state in
             Task {
-                await self?.handleConnectionState(state)
+                await self?.handleListenerState(state)
             }
         }
 
-        connection.start(queue: .global())
-
-        Task {
-            await receiveLoop()
+        listener.newConnectionHandler = { [weak self] connection in
+            Task {
+                await self?.handleNewConnection(connection)
+            }
         }
+
+        listener.start(queue: .global())
     }
 
     func stopReceiving() {
         isReceiving = false
         connection?.cancel()
         connection = nil
+        listener?.cancel()
+        listener = nil
+    }
+
+    private func handleListenerState(_ state: NWListener.State) async {
+        switch state {
+        case .ready:
+            await notifyDebug(DebugMessage(timestamp: Date(), type: .info, content: "RTP 接收器已启动，监听端口 \(listener?.port?.rawValue ?? 0)"))
+        case .failed(let error):
+            await notifyDebug(DebugMessage(timestamp: Date(), type: .error, content: "UDP 监听器失败: \(error.localizedDescription)"))
+        case .waiting(let error):
+            await notifyDebug(DebugMessage(timestamp: Date(), type: .info, content: "UDP 监听器等待: \(error.localizedDescription)"))
+        default:
+            break
+        }
+    }
+
+    private func handleNewConnection(_ newConnection: NWConnection) async {
+        guard connection == nil else {
+            newConnection.cancel()
+            return
+        }
+
+        self.connection = newConnection
+        await notifyDebug(DebugMessage(timestamp: Date(), type: .info, content: "接收到新的 UDP 连接"))
+
+        newConnection.stateUpdateHandler = { [weak self] state in
+            Task {
+                await self?.handleConnectionState(state)
+            }
+        }
+
+        newConnection.start(queue: .global())
+
+        Task {
+            await receiveLoop()
+        }
     }
 
     private func handleConnectionState(_ state: NWConnection.State) async {

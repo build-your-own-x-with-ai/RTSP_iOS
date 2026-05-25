@@ -44,17 +44,30 @@ actor RTSPClient {
         self.connection = connection
 
         return try await withCheckedThrowingContinuation { continuation in
+            var resumed = false
+
             connection.stateUpdateHandler = { state in
                 Task {
                     switch state {
                     case .ready:
                         await self.notifyDebug(DebugMessage(timestamp: Date(), type: .info, content: "TCP 连接已建立"))
-                        continuation.resume()
+                        if !resumed {
+                            resumed = true
+                            continuation.resume()
+                        }
                     case .failed(let error):
                         await self.notifyDebug(DebugMessage(timestamp: Date(), type: .error, content: "连接失败: \(error.localizedDescription)"))
-                        continuation.resume(throwing: RTSPError.connectionFailed)
+                        if !resumed {
+                            resumed = true
+                            continuation.resume(throwing: RTSPError.connectionFailed)
+                        }
                     case .waiting(let error):
                         await self.notifyDebug(DebugMessage(timestamp: Date(), type: .info, content: "等待连接: \(error.localizedDescription)"))
+                    case .cancelled:
+                        if !resumed {
+                            resumed = true
+                            continuation.resume(throwing: RTSPError.connectionFailed)
+                        }
                     default:
                         break
                     }
