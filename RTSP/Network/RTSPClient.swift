@@ -29,11 +29,14 @@ actor RTSPClient {
               let host = url.host,
               let scheme = url.scheme,
               scheme == "rtsp" else {
+            await notifyDebug(DebugMessage(timestamp: Date(), type: .error, content: "无效的 RTSP URL: \(urlString)"))
             throw RTSPError.invalidURL
         }
 
         self.rtspURL = url
         let port = url.port ?? 554
+
+        await notifyDebug(DebugMessage(timestamp: Date(), type: .info, content: "正在连接到 \(host):\(port)..."))
 
         let endpoint = NWEndpoint.hostPort(host: NWEndpoint.Host(host), port: NWEndpoint.Port(integerLiteral: UInt16(port)))
         let connection = NWConnection(to: endpoint, using: .tcp)
@@ -42,15 +45,19 @@ actor RTSPClient {
 
         return try await withCheckedThrowingContinuation { continuation in
             connection.stateUpdateHandler = { state in
-                switch state {
-                case .ready:
-                    continuation.resume()
-                case .failed(let error):
-                    continuation.resume(throwing: RTSPError.connectionFailed)
-                case .waiting(let error):
-                    break
-                default:
-                    break
+                Task {
+                    switch state {
+                    case .ready:
+                        await self.notifyDebug(DebugMessage(timestamp: Date(), type: .info, content: "TCP 连接已建立"))
+                        continuation.resume()
+                    case .failed(let error):
+                        await self.notifyDebug(DebugMessage(timestamp: Date(), type: .error, content: "连接失败: \(error.localizedDescription)"))
+                        continuation.resume(throwing: RTSPError.connectionFailed)
+                    case .waiting(let error):
+                        await self.notifyDebug(DebugMessage(timestamp: Date(), type: .info, content: "等待连接: \(error.localizedDescription)"))
+                    default:
+                        break
+                    }
                 }
             }
 
@@ -62,6 +69,8 @@ actor RTSPClient {
         guard let url = rtspURL else {
             throw RTSPError.invalidURL
         }
+
+        await notifyDebug(DebugMessage(timestamp: Date(), type: .info, content: "发送 OPTIONS 命令"))
 
         let request = RTSPRequest(
             method: "OPTIONS",
@@ -81,6 +90,8 @@ actor RTSPClient {
             throw RTSPError.invalidURL
         }
 
+        await notifyDebug(DebugMessage(timestamp: Date(), type: .info, content: "发送 DESCRIBE 命令"))
+
         let request = RTSPRequest(
             method: "DESCRIBE",
             url: url.absoluteString,
@@ -96,12 +107,16 @@ actor RTSPClient {
 
         guard let body = response.body,
               let sdpInfo = SDPInfo.parse(from: body) else {
+            await notifyDebug(DebugMessage(timestamp: Date(), type: .error, content: "无法解析 SDP"))
             throw RTSPError.invalidResponse
         }
 
         if let base = response.header("content-base") {
             self.contentBase = base
+            await notifyDebug(DebugMessage(timestamp: Date(), type: .info, content: "Content-Base: \(base)"))
         }
+
+        await notifyDebug(DebugMessage(timestamp: Date(), type: .info, content: "SDP 解析成功，找到 \(sdpInfo.mediaDescriptions.count) 个媒体轨道"))
 
         return (response, sdpInfo)
     }
@@ -117,6 +132,9 @@ actor RTSPClient {
         } else {
             throw RTSPError.invalidURL
         }
+
+        await notifyDebug(DebugMessage(timestamp: Date(), type: .info, content: "发送 SETUP 命令，轨道: \(trackURL)"))
+        await notifyDebug(DebugMessage(timestamp: Date(), type: .info, content: "客户端端口: \(clientPorts.0)-\(clientPorts.1)"))
 
         let transport = "RTP/AVP;unicast;client_port=\(clientPorts.0)-\(clientPorts.1)"
 
@@ -135,6 +153,11 @@ actor RTSPClient {
 
         if let session = response.header("session") {
             self.sessionId = session.components(separatedBy: ";").first
+            await notifyDebug(DebugMessage(timestamp: Date(), type: .info, content: "会话 ID: \(self.sessionId ?? "")"))
+        }
+
+        if let transport = response.header("transport") {
+            await notifyDebug(DebugMessage(timestamp: Date(), type: .info, content: "传输参数: \(transport)"))
         }
 
         return response
@@ -142,6 +165,7 @@ actor RTSPClient {
 
     func sendPlay(sessionURL: String) async throws -> RTSPResponse {
         guard let session = sessionId else {
+            await notifyDebug(DebugMessage(timestamp: Date(), type: .error, content: "没有会话 ID，无法发送 PLAY"))
             throw RTSPError.invalidResponse
         }
 
@@ -156,6 +180,8 @@ actor RTSPClient {
             throw RTSPError.invalidURL
         }
 
+        await notifyDebug(DebugMessage(timestamp: Date(), type: .info, content: "发送 PLAY 命令"))
+
         let request = RTSPRequest(
             method: "PLAY",
             url: fullURL,
@@ -168,7 +194,13 @@ actor RTSPClient {
         )
 
         cseq += 1
-        return try await sendRequest(request)
+        let response = try await sendRequest(request)
+
+        if let rtpInfo = response.header("rtp-info") {
+            await notifyDebug(DebugMessage(timestamp: Date(), type: .info, content: "RTP-Info: \(rtpInfo)"))
+        }
+
+        return response
     }
 
     func sendTeardown() async throws {

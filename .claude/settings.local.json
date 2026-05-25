@@ -10,7 +10,8 @@
       "WebSearch",
       "Bash(plutil -convert xml1 -o - RTSP.xcodeproj/project.pbxproj)",
       "Bash(git init *)",
-      "Bash(git add *)"
+      "Bash(git add *)",
+      "Bash(git commit *)"
     ]
   }
 }
