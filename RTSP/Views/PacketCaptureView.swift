@@ -2,7 +2,7 @@ import SwiftUI
 import Combine
 
 struct PacketCaptureView: View {
-    @StateObject private var capture = PacketCapture()
+    @ObservedObject var capture: PacketCapture
     @State private var selectedPacket: CapturedPacket?
     @State private var showExportSheet = false
 

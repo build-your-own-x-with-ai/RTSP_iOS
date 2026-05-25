@@ -1,7 +1,13 @@
 import SwiftUI
 
+// 全局共享的 PacketCapture 实例
+class SharedPacketCapture {
+    static let shared = PacketCapture()
+}
+
 struct PlayerView: View {
     @StateObject private var viewModel = RTSPPlayerViewModel()
+    @StateObject private var packetCapture = SharedPacketCapture.shared
     @State private var selectedTab = 0
 
     var body: some View {
@@ -14,12 +20,23 @@ struct PlayerView: View {
                 .tag(0)
 
             // 抓包标签页
-            PacketCaptureView()
+            CaptureTabView(packetCapture: packetCapture)
                 .tabItem {
                     Label("抓包", systemImage: "network")
                 }
                 .tag(1)
         }
+        .onAppear {
+            viewModel.setPacketCapture(packetCapture)
+        }
+    }
+}
+
+struct CaptureTabView: View {
+    @ObservedObject var packetCapture: PacketCapture
+
+    var body: some View {
+        PacketCaptureView(capture: packetCapture)
     }
 }
 
