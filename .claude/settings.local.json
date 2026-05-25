@@ -1,0 +1,16 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(xcodebuild *)",
+      "Bash(plutil -p /Users/i/Code/i/RTSP/RTSP_iOS/RTSP.xcodeproj/project.pbxproj)",
+      "Bash(/Applications/Wireshark.app/Contents/MacOS/tshark -r /Users/i/Code/i/RTSP/RTSP_iOS/RTSP.pcapng -Y rtsp -T fields -e frame.number -e rtsp.method -e rtsp.response.code -e rtsp.request.uri -e rtsp.response.status -e rtsp.session -e rtsp.transport)",
+      "Bash(/Applications/Wireshark.app/Contents/MacOS/tshark -r /Users/i/Code/i/RTSP/RTSP_iOS/RTSP.pcapng -Y \"rtsp\" -V)",
+      "Bash(/Applications/Wireshark.app/Contents/MacOS/tshark -r /Users/i/Code/i/RTSP/RTSP_iOS/RTSP.pcapng -Y \"rtsp\" -T text)",
+      "Bash(/Applications/Wireshark.app/Contents/MacOS/tshark *)",
+      "WebSearch",
+      "Bash(plutil -convert xml1 -o - RTSP.xcodeproj/project.pbxproj)",
+      "Bash(git init *)",
+      "Bash(git add *)"
+    ]
+  }
+}
