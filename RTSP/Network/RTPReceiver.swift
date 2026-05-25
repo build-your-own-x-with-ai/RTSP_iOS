@@ -21,9 +21,12 @@ actor RTPReceiver {
     private var expectedSequence: UInt16 = 0
     private var packetsReceived: Int = 0
     private var packetsLost: Int = 0
+    private var bytesReceived: Int = 0
+    private var lastBitrateUpdate: Date?
 
     var onPacketReceived: ((RTPPacket) -> Void)?
     var onStatisticsUpdate: ((Int, Int) -> Void)?
+    var onBitrateUpdate: ((Double) -> Void)?
     var onDebugMessage: ((DebugMessage) -> Void)?
 
     func setPacketReceivedHandler(_ handler: @escaping (RTPPacket) -> Void) {
@@ -32,6 +35,10 @@ actor RTPReceiver {
 
     func setStatisticsUpdateHandler(_ handler: @escaping (Int, Int) -> Void) {
         self.onStatisticsUpdate = handler
+    }
+
+    func setBitrateUpdateHandler(_ handler: @escaping (Double) -> Void) {
+        self.onBitrateUpdate = handler
     }
 
     func setDebugMessageHandler(_ handler: @escaping (DebugMessage) -> Void) {
@@ -213,6 +220,21 @@ actor RTPReceiver {
 
     private func handlePacket(_ packet: RTPPacket) async {
         packetsReceived += 1
+        bytesReceived += packet.payload.count
+
+        // 计算码率（每秒更新一次）
+        let now = Date()
+        if let lastUpdate = lastBitrateUpdate {
+            let elapsed = now.timeIntervalSince(lastUpdate)
+            if elapsed >= 1.0 {
+                let bitrate = Double(bytesReceived) * 8.0 / elapsed // bits per second
+                onBitrateUpdate?(bitrate)
+                bytesReceived = 0
+                lastBitrateUpdate = now
+            }
+        } else {
+            lastBitrateUpdate = now
+        }
 
         if expectedSequence != 0 {
             let seqDiff = Int(packet.sequenceNumber) - Int(expectedSequence)

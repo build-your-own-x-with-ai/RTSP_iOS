@@ -50,6 +50,12 @@ class RTSPPlayerViewModel: ObservableObject {
                 }
             }
 
+            await rtpReceiver.setBitrateUpdateHandler { [weak self] bitrate in
+                Task { @MainActor in
+                    self?.statistics.bitrate = bitrate
+                }
+            }
+
             await decoder.setDebugMessageHandler { [weak self] message in
                 Task { @MainActor in
                     self?.debugMessages.append(message)
