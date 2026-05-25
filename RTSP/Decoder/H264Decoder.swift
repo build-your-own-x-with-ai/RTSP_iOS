@@ -204,6 +204,12 @@ actor H264Decoder {
         }
 
         // 创建 CMSampleBuffer
+        var timingInfo = CMSampleTimingInfo(
+            duration: CMTime.invalid,
+            presentationTimeStamp: CMTime(value: CMTimeValue(timestamp), timescale: 90000),
+            decodeTimeStamp: CMTime.invalid
+        )
+
         var sampleBuffer: CMSampleBuffer?
         let status3 = CMSampleBufferCreate(
             allocator: kCFAllocatorDefault,
@@ -213,8 +219,8 @@ actor H264Decoder {
             refcon: nil,
             formatDescription: formatDescription,
             sampleCount: 1,
-            sampleTimingEntryCount: 0,
-            sampleTimingArray: nil,
+            sampleTimingEntryCount: 1,
+            sampleTimingArray: &timingInfo,
             sampleSizeEntryCount: 0,
             sampleSizeArray: nil,
             sampleBufferOut: &sampleBuffer
