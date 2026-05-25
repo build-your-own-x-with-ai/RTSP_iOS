@@ -290,16 +290,16 @@ class PacketCapture: ObservableObject {
     private func buildUDPHeader(sourcePort: UInt16, destPort: UInt16, length: UInt16) -> Data {
         var header = Data(count: 8)
 
-        // 源端口
+        // Source port
         header[0] = UInt8(sourcePort >> 8)
         header[1] = UInt8(sourcePort & 0xFF)
-        // 目标端口
+        // Destination port
         header[2] = UInt8(destPort >> 8)
         header[3] = UInt8(destPort & 0xFF)
-        // 长度
+        // Length
         header[4] = UInt8(length >> 8)
         header[5] = UInt8(length & 0xFF)
-        // 校验和 (可选，填 0)
+        // Checksum (optional, set to 0)
         header[6] = 0x00
         header[7] = 0x00
 
@@ -309,26 +309,26 @@ class PacketCapture: ObservableObject {
     private func buildTCPHeader(sourcePort: UInt16, destPort: UInt16, dataLength: Int) -> Data {
         var header = Data(count: 20)
 
-        // 源端口
+        // Source port
         header[0] = UInt8(sourcePort >> 8)
         header[1] = UInt8(sourcePort & 0xFF)
-        // 目标端口
+        // Destination port
         header[2] = UInt8(destPort >> 8)
         header[3] = UInt8(destPort & 0xFF)
-        // 序列号 (填 0)
+        // Sequence number (set to 0)
         header[4..<8] = Data(count: 4)
-        // 确认号 (填 0)
+        // Acknowledgment number (set to 0)
         header[8..<12] = Data(count: 4)
-        // 数据偏移 (5 * 4 = 20 字节) + 保留位 + 标志
-        header[12] = 0x50  // 数据偏移 = 5
+        // Data offset (5 * 4 = 20 bytes) + reserved + flags
+        header[12] = 0x50  // Data offset = 5
         header[13] = 0x18  // PSH + ACK
-        // 窗口大小
+        // Window size
         header[14] = 0xFF
         header[15] = 0xFF
-        // 校验和 (填 0)
+        // Checksum (set to 0)
         header[16] = 0x00
         header[17] = 0x00
-        // 紧急指针
+        // Urgent pointer
         header[18] = 0x00
         header[19] = 0x00
 
