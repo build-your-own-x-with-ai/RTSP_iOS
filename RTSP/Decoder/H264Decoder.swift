@@ -32,27 +32,52 @@ actor H264Decoder {
         await notifyDebug(DebugMessage(timestamp: Date(), type: .info, content: "SPS hex: \(spsHex)"))
         await notifyDebug(DebugMessage(timestamp: Date(), type: .info, content: "PPS hex: \(ppsHex)"))
 
+        // 验证 NAL unit 类型
+        guard !sps.isEmpty, (sps[0] & 0x1F) == 7 else {
+            await notifyDebug(DebugMessage(timestamp: Date(), type: .error, content: "无效的 SPS NAL unit 类型"))
+            throw DecoderError.formatDescriptionCreationFailed
+        }
+
+        guard !pps.isEmpty, (pps[0] & 0x1F) == 8 else {
+            await notifyDebug(DebugMessage(timestamp: Date(), type: .error, content: "无效的 PPS NAL unit 类型"))
+            throw DecoderError.formatDescriptionCreationFailed
+        }
+
         // 创建 format description
-        // 注意：SPS/PPS 数据不应包含起始码（00 00 00 01 或 00 00 01）
-        let parameterSetPointers: [UnsafePointer<UInt8>] = [
-            sps.withUnsafeBytes { $0.baseAddress!.assumingMemoryBound(to: UInt8.self) },
-            pps.withUnsafeBytes { $0.baseAddress!.assumingMemoryBound(to: UInt8.self) }
-        ]
-
-        let parameterSetSizes: [Int] = [sps.count, pps.count]
-
         var formatDesc: CMFormatDescription?
-        let status = CMVideoFormatDescriptionCreateFromH264ParameterSets(
-            allocator: kCFAllocatorDefault,
-            parameterSetCount: 2,
-            parameterSetPointers: parameterSetPointers,
-            parameterSetSizes: parameterSetSizes,
-            nalUnitHeaderLength: 4,
-            formatDescriptionOut: &formatDesc
-        )
+
+        // 使用 withUnsafeBytes 确保指针有效
+        let status = sps.withUnsafeBytes { spsBytes -> OSStatus in
+            pps.withUnsafeBytes { ppsBytes -> OSStatus in
+                let parameterSetPointers: [UnsafePointer<UInt8>] = [
+                    spsBytes.baseAddress!.assumingMemoryBound(to: UInt8.self),
+                    ppsBytes.baseAddress!.assumingMemoryBound(to: UInt8.self)
+                ]
+
+                let parameterSetSizes: [Int] = [sps.count, pps.count]
+
+                return CMVideoFormatDescriptionCreateFromH264ParameterSets(
+                    allocator: kCFAllocatorDefault,
+                    parameterSetCount: 2,
+                    parameterSetPointers: parameterSetPointers,
+                    parameterSetSizes: parameterSetSizes,
+                    nalUnitHeaderLength: 4,
+                    formatDescriptionOut: &formatDesc
+                )
+            }
+        }
 
         guard status == noErr, let formatDesc = formatDesc else {
-            await notifyDebug(DebugMessage(timestamp: Date(), type: .error, content: "创建 format description 失败: \(status)"))
+            let errorMsg: String
+            switch status {
+            case -12712:
+                errorMsg = "创建 format description 失败 (kVTVideoDecoderBadDataErr): SPS/PPS 数据无效或不受支持"
+            case -12710:
+                errorMsg = "创建 format description 失败 (kVTParameterErr): 参数错误"
+            default:
+                errorMsg = "创建 format description 失败: \(status)"
+            }
+            await notifyDebug(DebugMessage(timestamp: Date(), type: .error, content: errorMsg))
             throw DecoderError.formatDescriptionCreationFailed
         }
 
@@ -95,14 +120,18 @@ actor H264Decoder {
         // 解压缩会话属性
         let destinationPixelBufferAttributes: [CFString: Any] = [
             kCVPixelBufferPixelFormatTypeKey: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
-            kCVPixelBufferMetalCompatibilityKey: true
+            kCVPixelBufferMetalCompatibilityKey: true,
+            kCVPixelBufferIOSurfacePropertiesKey: [:] as CFDictionary
         ]
+
+        // 解码器配置 - 不指定特定解码器，让系统选择
+        let decoderSpecification: [CFString: Any]? = nil
 
         var session: VTDecompressionSession?
         let status = VTDecompressionSessionCreate(
             allocator: kCFAllocatorDefault,
             formatDescription: formatDescription,
-            decoderSpecification: nil,
+            decoderSpecification: decoderSpecification as CFDictionary?,
             imageBufferAttributes: destinationPixelBufferAttributes as CFDictionary,
             outputCallback: &callback,
             decompressionSessionOut: &session

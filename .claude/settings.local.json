@@ -12,7 +12,8 @@
       "Bash(git init *)",
       "Bash(git add *)",
       "Bash(git commit *)",
-      "Bash(plutil -convert xml1 project.pbxproj -o -)"
+      "Bash(plutil -convert xml1 project.pbxproj -o -)",
+      "Bash(xxd -p)"
     ]
   }
 }
