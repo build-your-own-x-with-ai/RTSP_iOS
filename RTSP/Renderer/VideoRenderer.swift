@@ -58,6 +58,12 @@ class VideoRenderer: ObservableObject {
             return
         }
 
+        // 如果显示层失败，尝试恢复
+        if displayLayer.status == .failed {
+            displayLayer.flush()
+            print("📺 VideoRenderer: 显示层失败，已刷新队列")
+        }
+
         // 打印 pixelBuffer 信息
         let width = CVPixelBufferGetWidth(pixelBuffer)
         let height = CVPixelBufferGetHeight(pixelBuffer)
@@ -135,7 +141,11 @@ class VideoRenderer: ObservableObject {
         if let lastTime = lastFrameTime {
             let elapsed = now.timeIntervalSince(lastTime)
             if elapsed >= 1.0 {
-                currentFPS = Double(frameCount) / elapsed
+                let fps = Double(frameCount) / elapsed
+                // 在主线程更新 @Published 属性
+                Task { @MainActor in
+                    self.currentFPS = fps
+                }
                 frameCount = 0
                 lastFrameTime = now
             }
