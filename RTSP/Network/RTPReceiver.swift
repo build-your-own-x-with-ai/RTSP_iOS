@@ -160,6 +160,8 @@ actor RTPReceiver {
                 }
 
                 if let packet = parseRTPPacket(data) {
+                    // 捕获完整的 RTP 数据包
+                    onPacketCapture?(data, packet.sequenceNumber, packet.timestamp, packet.payloadType, packet.ssrc)
                     await handlePacket(packet)
                 }
             } catch {
@@ -226,9 +228,6 @@ actor RTPReceiver {
     private func handlePacket(_ packet: RTPPacket) async {
         packetsReceived += 1
         bytesReceived += packet.payload.count
-
-        // 抓包回调
-        onPacketCapture?(Data(), packet.sequenceNumber, packet.timestamp, packet.payloadType, packet.ssrc)
 
         // 计算码率（每秒更新一次）
         let now = Date()
