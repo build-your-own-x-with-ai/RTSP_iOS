@@ -23,6 +23,20 @@ class VideoRenderer: ObservableObject {
         layer.videoGravity = .resizeAspect
         layer.backgroundColor = UIColor.black.cgColor
 
+        // 设置控制时间基准
+        var controlTimebase: CMTimebase?
+        CMTimebaseCreateWithSourceClock(
+            allocator: kCFAllocatorDefault,
+            sourceClock: CMClockGetHostTimeClock(),
+            timebaseOut: &controlTimebase
+        )
+
+        if let timebase = controlTimebase {
+            layer.controlTimebase = timebase
+            CMTimebaseSetTime(timebase, time: .zero)
+            CMTimebaseSetRate(timebase, rate: 1.0)
+        }
+
         notifyDebug(DebugMessage(timestamp: Date(), type: .info, content: "视频渲染器已配置"))
     }
 

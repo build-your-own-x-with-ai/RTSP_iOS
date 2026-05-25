@@ -9,7 +9,7 @@ class RTSPPlayerViewModel: ObservableObject {
     @Published var playbackState: PlaybackState = .idle
     @Published var debugMessages: [DebugMessage] = []
     @Published var statistics: StreamStatistics = StreamStatistics()
-    @Published var urlString: String = "rtsp://192.168.1.254:554/xxx.mov"
+    @Published var urlString: String = "rtsp://192.168.1.254/xxx.mov"
 
     private let rtspClient = RTSPClient()
     private let rtpReceiver = RTPReceiver()
