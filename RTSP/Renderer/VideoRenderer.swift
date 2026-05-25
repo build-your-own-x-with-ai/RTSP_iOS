@@ -122,13 +122,9 @@ class VideoRenderer: ObservableObject {
                 print("📺 VideoRenderer: 首帧已渲染，displayLayer.status=\(displayLayer.status.rawValue), frame=\(displayLayer.frame), error=\(String(describing: displayLayer.error))")
             }
         } else {
-            displayLayer.flush()
-            if displayLayer.isReadyForMoreMediaData {
-                displayLayer.enqueue(sampleBuffer)
-            } else {
-                notifyDebug(DebugMessage(timestamp: Date(), type: .error, content: "显示层未就绪，无法渲染"))
-                print("📺 VideoRenderer: 显示层未就绪，status=\(displayLayer.status.rawValue), error=\(String(describing: displayLayer.error))")
-            }
+            // 显示层未就绪，跳过这一帧
+            // 不要 flush，这会清空队列导致卡顿
+            // 只是简单地丢弃这一帧
         }
     }
 
