@@ -11,7 +11,8 @@
       "Bash(plutil -convert xml1 -o - RTSP.xcodeproj/project.pbxproj)",
       "Bash(git init *)",
       "Bash(git add *)",
-      "Bash(git commit *)"
+      "Bash(git commit *)",
+      "Bash(plutil -convert xml1 project.pbxproj -o -)"
     ]
   }
 }
