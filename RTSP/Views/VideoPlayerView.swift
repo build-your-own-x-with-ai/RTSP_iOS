@@ -10,6 +10,7 @@ struct VideoPlayerView: UIViewRepresentable {
 
         displayLayer.frame = view.bounds
         displayLayer.videoGravity = .resizeAspect
+        displayLayer.backgroundColor = UIColor.black.cgColor
         view.layer.addSublayer(displayLayer)
 
         return view
@@ -17,7 +18,10 @@ struct VideoPlayerView: UIViewRepresentable {
 
     func updateUIView(_ uiView: UIView, context: Context) {
         DispatchQueue.main.async {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
             displayLayer.frame = uiView.bounds
+            CATransaction.commit()
         }
     }
 }

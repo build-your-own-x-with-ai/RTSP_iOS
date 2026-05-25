@@ -78,10 +78,17 @@ class VideoRenderer: ObservableObject {
 
             // 更新帧率统计
             updateFPS()
+
+            // 每 30 帧输出一次渲染日志
+            if frameCount == 1 {
+                notifyDebug(DebugMessage(timestamp: Date(), type: .info, content: "首帧已渲染到显示层"))
+            }
         } else {
             displayLayer.flush()
             if displayLayer.isReadyForMoreMediaData {
                 displayLayer.enqueue(sampleBuffer)
+            } else {
+                notifyDebug(DebugMessage(timestamp: Date(), type: .error, content: "显示层未就绪，无法渲染"))
             }
         }
     }
