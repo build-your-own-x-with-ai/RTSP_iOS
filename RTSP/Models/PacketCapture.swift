@@ -176,8 +176,6 @@ class PacketCapture: ObservableObject {
     }
 
     func exportToPCAP() -> Data? {
-        // 简化的 PCAP 导出（只包含原始数据）
-        // 完整的 PCAP 格式需要更复杂的实现
         var pcapData = Data()
 
         // PCAP 文件头
@@ -186,17 +184,182 @@ class PacketCapture: ObservableObject {
 
         // 写入每个数据包
         for packet in packets {
+            // 构建完整的网络包：Ethernet + IP + UDP/TCP + 数据
+            var packetData = Data()
+
+            // Ethernet 头 (14 字节)
+            let ethernetHeader = buildEthernetHeader()
+            packetData.append(ethernetHeader)
+
+            // IP 头 (20 字节)
+            let ipHeader = buildIPHeader(
+                sourceIP: packet.sourceIP,
+                destIP: packet.destIP,
+                protocol: packet.type == .rtsp ? 6 : 17, // TCP=6, UDP=17
+                payloadLength: packet.data.count + (packet.type == .rtsp ? 20 : 8)
+            )
+            packetData.append(ipHeader)
+
+            // TCP/UDP 头
+            if packet.type == .rtsp {
+                // TCP 头 (20 字节)
+                let tcpHeader = buildTCPHeader(
+                    sourcePort: UInt16(packet.sourcePort),
+                    destPort: UInt16(packet.destPort),
+                    dataLength: packet.data.count
+                )
+                packetData.append(tcpHeader)
+            } else {
+                // UDP 头 (8 字节)
+                let udpHeader = buildUDPHeader(
+                    sourcePort: UInt16(packet.sourcePort),
+                    destPort: UInt16(packet.destPort),
+                    length: UInt16(8 + packet.data.count)
+                )
+                packetData.append(udpHeader)
+            }
+
+            // 数据
+            packetData.append(packet.data)
+
+            // PCAP 包头
             var packetHeader = PCAPPacketHeader(
                 ts_sec: UInt32(packet.timestamp.timeIntervalSince1970),
                 ts_usec: UInt32((packet.timestamp.timeIntervalSince1970.truncatingRemainder(dividingBy: 1)) * 1_000_000),
-                incl_len: UInt32(packet.data.count),
-                orig_len: UInt32(packet.data.count)
+                incl_len: UInt32(packetData.count),
+                orig_len: UInt32(packetData.count)
             )
             pcapData.append(Data(bytes: &packetHeader, count: MemoryLayout<PCAPPacketHeader>.size))
-            pcapData.append(packet.data)
+            pcapData.append(packetData)
         }
 
         return pcapData
+    }
+
+    private func buildEthernetHeader() -> Data {
+        var header = Data(count: 14)
+        // Destination MAC (6 bytes) - all zeros
+        // Source MAC (6 bytes) - all zeros
+        // Type (2 bytes) - 0x0800 = IPv4
+        header[12] = 0x08
+        header[13] = 0x00
+        return header
+    }
+
+    private func buildIPHeader(sourceIP: String, destIP: String, protocol: UInt8, payloadLength: Int) -> Data {
+        var header = Data(count: 20)
+
+        // Version (4) + Header length (4) = 0x45
+        header[0] = 0x45
+        // TOS
+        header[1] = 0x00
+        // Total length
+        let totalLength = UInt16(20 + payloadLength)
+        header[2] = UInt8(totalLength >> 8)
+        header[3] = UInt8(totalLength & 0xFF)
+        // ID
+        header[4] = 0x00
+        header[5] = 0x00
+        // Flags + Fragment offset
+        header[6] = 0x40  // Don't fragment
+        header[7] = 0x00
+        // TTL
+        header[8] = 64
+        // Protocol
+        header[9] = `protocol`
+        // Checksum (fill with 0 first)
+        header[10] = 0x00
+        header[11] = 0x00
+        // Source IP
+        if let srcIP = ipStringToBytes(sourceIP) {
+            header[12..<16] = srcIP
+        }
+        // Destination IP
+        if let dstIP = ipStringToBytes(destIP) {
+            header[16..<20] = dstIP
+        }
+
+        // Calculate checksum
+        let checksum = calculateChecksum(header)
+        header[10] = UInt8(checksum >> 8)
+        header[11] = UInt8(checksum & 0xFF)
+
+        return header
+    }
+
+    private func buildUDPHeader(sourcePort: UInt16, destPort: UInt16, length: UInt16) -> Data {
+        var header = Data(count: 8)
+
+        // 源端口
+        header[0] = UInt8(sourcePort >> 8)
+        header[1] = UInt8(sourcePort & 0xFF)
+        // 目标端口
+        header[2] = UInt8(destPort >> 8)
+        header[3] = UInt8(destPort & 0xFF)
+        // 长度
+        header[4] = UInt8(length >> 8)
+        header[5] = UInt8(length & 0xFF)
+        // 校验和 (可选，填 0)
+        header[6] = 0x00
+        header[7] = 0x00
+
+        return header
+    }
+
+    private func buildTCPHeader(sourcePort: UInt16, destPort: UInt16, dataLength: Int) -> Data {
+        var header = Data(count: 20)
+
+        // 源端口
+        header[0] = UInt8(sourcePort >> 8)
+        header[1] = UInt8(sourcePort & 0xFF)
+        // 目标端口
+        header[2] = UInt8(destPort >> 8)
+        header[3] = UInt8(destPort & 0xFF)
+        // 序列号 (填 0)
+        header[4..<8] = Data(count: 4)
+        // 确认号 (填 0)
+        header[8..<12] = Data(count: 4)
+        // 数据偏移 (5 * 4 = 20 字节) + 保留位 + 标志
+        header[12] = 0x50  // 数据偏移 = 5
+        header[13] = 0x18  // PSH + ACK
+        // 窗口大小
+        header[14] = 0xFF
+        header[15] = 0xFF
+        // 校验和 (填 0)
+        header[16] = 0x00
+        header[17] = 0x00
+        // 紧急指针
+        header[18] = 0x00
+        header[19] = 0x00
+
+        return header
+    }
+
+    private func ipStringToBytes(_ ip: String) -> Data? {
+        let parts = ip.split(separator: ".").compactMap { UInt8($0) }
+        guard parts.count == 4 else { return nil }
+        return Data(parts)
+    }
+
+    private func calculateChecksum(_ data: Data) -> UInt16 {
+        var sum: UInt32 = 0
+        var i = 0
+
+        while i < data.count - 1 {
+            let word = UInt32(data[i]) << 8 | UInt32(data[i + 1])
+            sum += word
+            i += 2
+        }
+
+        if i < data.count {
+            sum += UInt32(data[i]) << 8
+        }
+
+        while sum >> 16 != 0 {
+            sum = (sum & 0xFFFF) + (sum >> 16)
+        }
+
+        return ~UInt16(sum & 0xFFFF)
     }
 }
 
