@@ -25,8 +25,23 @@ struct PlayerView: View {
                 .fill(Color.black)
                 .frame(height: 300)
                 .overlay(
-                    Text("视频预览区域")
-                        .foregroundColor(.white)
+                    ZStack {
+                        VideoPlayerView(displayLayer: viewModel.displayLayer)
+
+                        // 状态覆盖层
+                        if viewModel.playbackState != .playing {
+                            VStack {
+                                Image(systemName: stateIcon)
+                                    .font(.system(size: 50))
+                                    .foregroundColor(.white.opacity(0.8))
+
+                                Text(stateText)
+                                    .font(.headline)
+                                    .foregroundColor(.white.opacity(0.8))
+                                    .padding(.top, 8)
+                            }
+                        }
+                    }
                 )
                 .cornerRadius(8)
                 .padding(.horizontal)
@@ -71,13 +86,14 @@ struct PlayerView: View {
                     VStack(alignment: .leading) {
                         Text("接收包数: \(viewModel.statistics.packetsReceived)")
                         Text("丢包数: \(viewModel.statistics.packetsLost)")
+                        Text("已解码帧: \(viewModel.statistics.framesDecoded)")
                     }
                     .font(.caption)
 
                     Spacer()
 
                     VStack(alignment: .trailing) {
-                        Text("帧率: \(String(format: "%.1f", viewModel.statistics.currentFPS)) fps")
+                        Text("FPS: \(String(format: "%.1f", viewModel.renderer.currentFPS))")
                         Text("码率: \(String(format: "%.1f", viewModel.statistics.bitrate / 1000)) kbps")
                     }
                     .font(.caption)
@@ -95,6 +111,40 @@ struct PlayerView: View {
             .padding(.horizontal)
 
             Spacer()
+        }
+    }
+
+    private var stateIcon: String {
+        switch viewModel.playbackState {
+        case .idle, .stopped:
+            return "stop.circle"
+        case .connecting, .connected:
+            return "arrow.clockwise.circle"
+        case .playing:
+            return "play.circle"
+        case .paused:
+            return "pause.circle"
+        case .error:
+            return "exclamationmark.triangle"
+        }
+    }
+
+    private var stateText: String {
+        switch viewModel.playbackState {
+        case .idle:
+            return "空闲"
+        case .connecting:
+            return "连接中..."
+        case .connected:
+            return "已连接"
+        case .playing:
+            return "播放中"
+        case .paused:
+            return "已暂停"
+        case .stopped:
+            return "已停止"
+        case .error(let message):
+            return "错误: \(message)"
         }
     }
 }

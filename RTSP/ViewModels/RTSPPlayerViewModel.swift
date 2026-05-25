@@ -1,6 +1,7 @@
 import Foundation
 import SwiftUI
 import CoreMedia
+import AVFoundation
 import Combine
 
 @MainActor
@@ -14,10 +15,15 @@ class RTSPPlayerViewModel: ObservableObject {
     private let rtpReceiver = RTPReceiver()
     private let nalParser = NALUnitParser()
     private let decoder = H264Decoder()
+    let renderer = VideoRenderer()
+    let displayLayer = AVSampleBufferDisplayLayer()
     private var clientPorts: (Int, Int) = (50000, 50001)
     private var isDecoderConfigured = false
 
     init() {
+        // 配置渲染器
+        renderer.configure(with: displayLayer)
+
         Task {
             await rtspClient.setDebugMessageHandler { [weak self] message in
                 Task { @MainActor in
@@ -54,6 +60,12 @@ class RTSPPlayerViewModel: ObservableObject {
                 Task { @MainActor in
                     await self?.handleDecodedFrame(pixelBuffer, presentationTime)
                 }
+            }
+        }
+
+        renderer.onDebugMessage = { [weak self] message in
+            Task { @MainActor in
+                self?.debugMessages.append(message)
             }
         }
     }
@@ -150,6 +162,10 @@ class RTSPPlayerViewModel: ObservableObject {
         isDecoderConfigured = false
         addDebugMessage(.info, "解码器已重置")
 
+        // 重置渲染器
+        renderer.reset()
+        addDebugMessage(.info, "渲染器已重置")
+
         do {
             try await rtspClient.sendTeardown()
             addDebugMessage(.info, "TEARDOWN 成功")
@@ -185,8 +201,14 @@ class RTSPPlayerViewModel: ObservableObject {
 
     private func handleDecodedFrame(_ pixelBuffer: CVPixelBuffer, _ presentationTime: CMTime) async {
         statistics.framesDecoded += 1
-        addDebugMessage(.info, "解码帧: \(statistics.framesDecoded)")
-        // TODO: 传递给渲染器
+
+        // 渲染视频帧
+        renderer.render(pixelBuffer: pixelBuffer, presentationTime: presentationTime)
+
+        // 每 30 帧输出一次日志
+        if statistics.framesDecoded % 30 == 0 {
+            addDebugMessage(.info, "已解码 \(statistics.framesDecoded) 帧，FPS: \(String(format: "%.1f", renderer.currentFPS))")
+        }
     }
 
     private func addDebugMessage(_ type: MessageType, _ content: String) {
