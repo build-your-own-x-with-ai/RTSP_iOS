@@ -19,6 +19,11 @@ class RTSPPlayerViewModel: ObservableObject {
     let displayLayer = AVSampleBufferDisplayLayer()
     private var clientPorts: (Int, Int) = (50000, 50001)
     private var isDecoderConfigured = false
+    private weak var packetCapture: PacketCapture?
+
+    func setPacketCapture(_ capture: PacketCapture) {
+        self.packetCapture = capture
+    }
 
     init() {
         // 配置渲染器
@@ -53,6 +58,22 @@ class RTSPPlayerViewModel: ObservableObject {
             await rtpReceiver.setBitrateUpdateHandler { [weak self] bitrate in
                 Task { @MainActor in
                     self?.statistics.bitrate = bitrate
+                }
+            }
+
+            await rtpReceiver.setPacketCaptureHandler { [weak self] data, seq, ts, pt, ssrc in
+                Task { @MainActor in
+                    self?.packetCapture?.captureRTPPacket(
+                        data: data,
+                        sequence: seq,
+                        timestamp: ts,
+                        payloadType: pt,
+                        ssrc: ssrc,
+                        sourceIP: "192.168.1.254",
+                        sourcePort: 6970,
+                        destIP: "192.168.1.22",
+                        destPort: 50000
+                    )
                 }
             }
 

@@ -2,6 +2,29 @@ import SwiftUI
 
 struct PlayerView: View {
     @StateObject private var viewModel = RTSPPlayerViewModel()
+    @State private var selectedTab = 0
+
+    var body: some View {
+        TabView(selection: $selectedTab) {
+            // 播放器标签页
+            PlayerTabView(viewModel: viewModel)
+                .tabItem {
+                    Label("播放器", systemImage: "play.rectangle")
+                }
+                .tag(0)
+
+            // 抓包标签页
+            PacketCaptureView()
+                .tabItem {
+                    Label("抓包", systemImage: "network")
+                }
+                .tag(1)
+        }
+    }
+}
+
+struct PlayerTabView: View {
+    @ObservedObject var viewModel: RTSPPlayerViewModel
 
     var body: some View {
         VStack(spacing: 16) {

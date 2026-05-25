@@ -28,6 +28,7 @@ actor RTPReceiver {
     var onStatisticsUpdate: ((Int, Int) -> Void)?
     var onBitrateUpdate: ((Double) -> Void)?
     var onDebugMessage: ((DebugMessage) -> Void)?
+    var onPacketCapture: ((Data, UInt16, UInt32, UInt8, UInt32) -> Void)?  // data, seq, ts, pt, ssrc
 
     func setPacketReceivedHandler(_ handler: @escaping (RTPPacket) -> Void) {
         self.onPacketReceived = handler
@@ -43,6 +44,10 @@ actor RTPReceiver {
 
     func setDebugMessageHandler(_ handler: @escaping (DebugMessage) -> Void) {
         self.onDebugMessage = handler
+    }
+
+    func setPacketCaptureHandler(_ handler: @escaping (Data, UInt16, UInt32, UInt8, UInt32) -> Void) {
+        self.onPacketCapture = handler
     }
 
     func startReceiving(port: Int) async throws {
@@ -221,6 +226,9 @@ actor RTPReceiver {
     private func handlePacket(_ packet: RTPPacket) async {
         packetsReceived += 1
         bytesReceived += packet.payload.count
+
+        // 抓包回调
+        onPacketCapture?(Data(), packet.sequenceNumber, packet.timestamp, packet.payloadType, packet.ssrc)
 
         // 计算码率（每秒更新一次）
         let now = Date()
