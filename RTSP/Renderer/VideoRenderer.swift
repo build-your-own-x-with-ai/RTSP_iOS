@@ -101,6 +101,7 @@ class VideoRenderer: ObservableObject {
             // 每 30 帧输出一次渲染日志
             if frameCount == 1 {
                 notifyDebug(DebugMessage(timestamp: Date(), type: .info, content: "首帧已渲染到显示层"))
+                print("📺 VideoRenderer: 首帧已渲染，displayLayer.status=\(displayLayer.status.rawValue), frame=\(displayLayer.frame)")
             }
         } else {
             displayLayer.flush()
@@ -108,6 +109,7 @@ class VideoRenderer: ObservableObject {
                 displayLayer.enqueue(sampleBuffer)
             } else {
                 notifyDebug(DebugMessage(timestamp: Date(), type: .error, content: "显示层未就绪，无法渲染"))
+                print("📺 VideoRenderer: 显示层未就绪，status=\(displayLayer.status.rawValue)")
             }
         }
     }

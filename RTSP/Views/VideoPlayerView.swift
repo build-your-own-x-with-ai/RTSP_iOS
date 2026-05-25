@@ -27,12 +27,17 @@ class VideoDisplayView: UIView {
                 newLayer.videoGravity = .resizeAspect
                 newLayer.backgroundColor = UIColor.black.cgColor
                 layer.insertSublayer(newLayer, at: 0)
+
+                print("📺 VideoDisplayView: displayLayer 已添加，frame=\(bounds), status=\(newLayer.status.rawValue)")
             }
         }
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        displayLayer?.frame = bounds
+        if let layer = displayLayer {
+            layer.frame = bounds
+            print("📺 VideoDisplayView: layoutSubviews, frame=\(bounds), status=\(layer.status.rawValue)")
+        }
     }
 }
