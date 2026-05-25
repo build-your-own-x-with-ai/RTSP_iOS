@@ -37,6 +37,18 @@ class VideoRenderer: ObservableObject {
             CMTimebaseSetRate(timebase, rate: 1.0)
         }
 
+        // 监听错误
+        NotificationCenter.default.addObserver(
+            forName: NSNotification.Name.AVSampleBufferDisplayLayerFailedToDecode,
+            object: layer,
+            queue: .main
+        ) { notification in
+            if let error = notification.userInfo?[AVSampleBufferDisplayLayerFailedToDecodeNotificationErrorKey] as? NSError {
+                print("📺 显示层解码失败: \(error)")
+                self.notifyDebug(DebugMessage(timestamp: Date(), type: .error, content: "显示层解码失败: \(error.localizedDescription)"))
+            }
+        }
+
         notifyDebug(DebugMessage(timestamp: Date(), type: .info, content: "视频渲染器已配置"))
     }
 
@@ -95,13 +107,19 @@ class VideoRenderer: ObservableObject {
         if displayLayer.isReadyForMoreMediaData {
             displayLayer.enqueue(sampleBuffer)
 
+            // 检查错误
+            if let error = displayLayer.error {
+                notifyDebug(DebugMessage(timestamp: Date(), type: .error, content: "显示层错误: \(error.localizedDescription)"))
+                print("📺 VideoRenderer: 显示层错误: \(error)")
+            }
+
             // 更新帧率统计
             updateFPS()
 
             // 每 30 帧输出一次渲染日志
             if frameCount == 1 {
                 notifyDebug(DebugMessage(timestamp: Date(), type: .info, content: "首帧已渲染到显示层"))
-                print("📺 VideoRenderer: 首帧已渲染，displayLayer.status=\(displayLayer.status.rawValue), frame=\(displayLayer.frame)")
+                print("📺 VideoRenderer: 首帧已渲染，displayLayer.status=\(displayLayer.status.rawValue), frame=\(displayLayer.frame), error=\(String(describing: displayLayer.error))")
             }
         } else {
             displayLayer.flush()
@@ -109,7 +127,7 @@ class VideoRenderer: ObservableObject {
                 displayLayer.enqueue(sampleBuffer)
             } else {
                 notifyDebug(DebugMessage(timestamp: Date(), type: .error, content: "显示层未就绪，无法渲染"))
-                print("📺 VideoRenderer: 显示层未就绪，status=\(displayLayer.status.rawValue)")
+                print("📺 VideoRenderer: 显示层未就绪，status=\(displayLayer.status.rawValue), error=\(String(describing: displayLayer.error))")
             }
         }
     }
