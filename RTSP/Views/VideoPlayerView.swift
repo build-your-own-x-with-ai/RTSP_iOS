@@ -4,24 +4,35 @@ import AVFoundation
 struct VideoPlayerView: UIViewRepresentable {
     let displayLayer: AVSampleBufferDisplayLayer
 
-    func makeUIView(context: Context) -> UIView {
-        let view = UIView()
+    func makeUIView(context: Context) -> VideoDisplayView {
+        let view = VideoDisplayView()
         view.backgroundColor = .black
-
-        displayLayer.frame = view.bounds
-        displayLayer.videoGravity = .resizeAspect
-        displayLayer.backgroundColor = UIColor.black.cgColor
-        view.layer.addSublayer(displayLayer)
-
+        view.displayLayer = displayLayer
         return view
     }
 
-    func updateUIView(_ uiView: UIView, context: Context) {
-        DispatchQueue.main.async {
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            displayLayer.frame = uiView.bounds
-            CATransaction.commit()
+    func updateUIView(_ uiView: VideoDisplayView, context: Context) {
+        // 布局会在 layoutSubviews 中自动处理
+    }
+}
+
+class VideoDisplayView: UIView {
+    var displayLayer: AVSampleBufferDisplayLayer? {
+        didSet {
+            if let oldLayer = oldValue {
+                oldLayer.removeFromSuperlayer()
+            }
+            if let newLayer = displayLayer {
+                newLayer.frame = bounds
+                newLayer.videoGravity = .resizeAspect
+                newLayer.backgroundColor = UIColor.black.cgColor
+                layer.insertSublayer(newLayer, at: 0)
+            }
         }
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        displayLayer?.frame = bounds
     }
 }

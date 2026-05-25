@@ -21,30 +21,29 @@ struct PlayerView: View {
             }
             .padding(.horizontal)
 
-            Rectangle()
-                .fill(Color.black)
-                .frame(height: 300)
-                .overlay(
-                    ZStack {
-                        VideoPlayerView(displayLayer: viewModel.displayLayer)
+            // 视频播放区域
+            ZStack {
+                VideoPlayerView(displayLayer: viewModel.displayLayer)
+                    .frame(height: 300)
+                    .background(Color.black)
+                    .cornerRadius(8)
 
-                        // 状态覆盖层
-                        if viewModel.playbackState != .playing {
-                            VStack {
-                                Image(systemName: stateIcon)
-                                    .font(.system(size: 50))
-                                    .foregroundColor(.white.opacity(0.8))
+                // 状态覆盖层
+                if viewModel.playbackState != .playing {
+                    VStack {
+                        Image(systemName: stateIcon)
+                            .font(.system(size: 50))
+                            .foregroundColor(.white.opacity(0.8))
 
-                                Text(stateText)
-                                    .font(.headline)
-                                    .foregroundColor(.white.opacity(0.8))
-                                    .padding(.top, 8)
-                            }
-                        }
+                        Text(stateText)
+                            .font(.headline)
+                            .foregroundColor(.white.opacity(0.8))
+                            .padding(.top, 8)
                     }
-                )
-                .cornerRadius(8)
-                .padding(.horizontal)
+                }
+            }
+            .frame(height: 300)
+            .padding(.horizontal)
 
             HStack(spacing: 20) {
                 Button(action: {
