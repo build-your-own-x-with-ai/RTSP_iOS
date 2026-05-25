@@ -36,6 +36,35 @@ class RTSPPlayerViewModel: ObservableObject {
                 }
             }
 
+            await rtspClient.setPacketCaptureHandler { [weak self] data, srcIP, srcPort, dstIP, dstPort, isOutgoing in
+                Task { @MainActor in
+                    if isOutgoing {
+                        // Outgoing RTSP request
+                        self?.packetCapture?.captureRTSPRequest(
+                            method: "RTSP",
+                            url: self?.urlString ?? "",
+                            headers: [:],
+                            data: data,
+                            sourceIP: srcIP,
+                            sourcePort: srcPort,
+                            destIP: dstIP,
+                            destPort: dstPort
+                        )
+                    } else {
+                        // Incoming RTSP response
+                        self?.packetCapture?.captureRTSPResponse(
+                            statusCode: 200,
+                            headers: [:],
+                            data: data,
+                            sourceIP: srcIP,
+                            sourcePort: srcPort,
+                            destIP: dstIP,
+                            destPort: dstPort
+                        )
+                    }
+                }
+            }
+
             await rtpReceiver.setDebugMessageHandler { [weak self] message in
                 Task { @MainActor in
                     self?.debugMessages.append(message)

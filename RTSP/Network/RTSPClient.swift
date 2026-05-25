@@ -19,9 +19,14 @@ actor RTSPClient {
     private var contentBase: String?
 
     var onDebugMessage: ((DebugMessage) -> Void)?
+    var onPacketCapture: ((Data, String, Int, String, Int, Bool) -> Void)?  // data, srcIP, srcPort, dstIP, dstPort, isOutgoing
 
     func setDebugMessageHandler(_ handler: @escaping (DebugMessage) -> Void) {
         self.onDebugMessage = handler
+    }
+
+    func setPacketCaptureHandler(_ handler: @escaping (Data, String, Int, String, Int, Bool) -> Void) {
+        self.onPacketCapture = handler
     }
 
     func connect(urlString: String) async throws {
@@ -257,6 +262,13 @@ actor RTSPClient {
         )
         await notifyDebug(debugMsg)
 
+        // Capture outgoing RTSP packet
+        if let host = rtspURL?.host {
+            let port = rtspURL?.port ?? 554
+            let localIP = getLocalIPAddress() ?? "0.0.0.0"
+            onPacketCapture?(requestData, localIP, 0, host, port, true)
+        }
+
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             connection.send(content: requestData, completion: .contentProcessed { error in
                 if let error = error {
@@ -276,6 +288,13 @@ actor RTSPClient {
             content: String(data: responseData, encoding: .utf8) ?? "Invalid response"
         )
         await notifyDebug(responseDebugMsg)
+
+        // Capture incoming RTSP packet
+        if let host = rtspURL?.host {
+            let port = rtspURL?.port ?? 554
+            let localIP = getLocalIPAddress() ?? "0.0.0.0"
+            onPacketCapture?(responseData, host, port, localIP, 0, false)
+        }
 
         if !response.isSuccess {
             throw RTSPError.serverError(response.statusCode, response.statusText)
@@ -397,5 +416,32 @@ actor RTSPClient {
 
     private func notifyDebug(_ message: DebugMessage) async {
         onDebugMessage?(message)
+    }
+
+    private func getLocalIPAddress() -> String? {
+        var address: String?
+        var ifaddr: UnsafeMutablePointer<ifaddrs>?
+
+        guard getifaddrs(&ifaddr) == 0 else { return nil }
+        guard let firstAddr = ifaddr else { return nil }
+
+        for ifptr in sequence(first: firstAddr, next: { $0.pointee.ifa_next }) {
+            let interface = ifptr.pointee
+            let addrFamily = interface.ifa_addr.pointee.sa_family
+
+            if addrFamily == UInt8(AF_INET) {
+                let name = String(cString: interface.ifa_name)
+                if name == "en0" || name == "pdp_ip0" {
+                    var hostname = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+                    getnameinfo(interface.ifa_addr, socklen_t(interface.ifa_addr.pointee.sa_len),
+                               &hostname, socklen_t(hostname.count),
+                               nil, socklen_t(0), NI_NUMERICHOST)
+                    address = String(cString: hostname)
+                }
+            }
+        }
+
+        freeifaddrs(ifaddr)
+        return address
     }
 }
