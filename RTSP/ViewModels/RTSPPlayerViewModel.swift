@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import CoreMedia
 import Combine
 
 @MainActor
@@ -12,7 +13,9 @@ class RTSPPlayerViewModel: ObservableObject {
     private let rtspClient = RTSPClient()
     private let rtpReceiver = RTPReceiver()
     private let nalParser = NALUnitParser()
+    private let decoder = H264Decoder()
     private var clientPorts: (Int, Int) = (50000, 50001)
+    private var isDecoderConfigured = false
 
     init() {
         Task {
@@ -38,6 +41,18 @@ class RTSPPlayerViewModel: ObservableObject {
                 Task { @MainActor in
                     self?.statistics.packetsReceived = received
                     self?.statistics.packetsLost = lost
+                }
+            }
+
+            await decoder.setDebugMessageHandler { [weak self] message in
+                Task { @MainActor in
+                    self?.debugMessages.append(message)
+                }
+            }
+
+            await decoder.setFrameDecodedHandler { [weak self] pixelBuffer, presentationTime in
+                Task { @MainActor in
+                    await self?.handleDecodedFrame(pixelBuffer, presentationTime)
                 }
             }
         }
@@ -69,6 +84,21 @@ class RTSPPlayerViewModel: ObservableObject {
 
             addDebugMessage(.info, "视频编码: \(videoTrack.rtpmap)")
             addDebugMessage(.info, "控制 URL: \(videoTrack.controlURL)")
+
+            // 提取 SPS/PPS 并配置解码器
+            if let spropValue = videoTrack.spropParameterSets {
+                let (sps, pps) = NALUnitParser.extractSPSPPS(from: spropValue)
+
+                if let sps = sps, let pps = pps {
+                    try await decoder.configure(sps: sps, pps: pps)
+                    isDecoderConfigured = true
+                    addDebugMessage(.info, "解码器配置成功")
+                } else {
+                    addDebugMessage(.error, "无法提取 SPS/PPS")
+                }
+            } else {
+                addDebugMessage(.error, "SDP 中没有 sprop-parameter-sets")
+            }
 
             let setupResponse = try await rtspClient.sendSetup(
                 trackURL: videoTrack.controlURL,
@@ -114,6 +144,12 @@ class RTSPPlayerViewModel: ObservableObject {
         await rtpReceiver.stopReceiving()
         addDebugMessage(.info, "RTP 接收器已停止")
 
+        // 刷新并重置解码器
+        await decoder.flush()
+        await decoder.reset()
+        isDecoderConfigured = false
+        addDebugMessage(.info, "解码器已重置")
+
         do {
             try await rtspClient.sendTeardown()
             addDebugMessage(.info, "TEARDOWN 成功")
@@ -134,9 +170,23 @@ class RTSPPlayerViewModel: ObservableObject {
         if let nalUnits = nalParser.parseH264Payload(packet.payload) {
             for nalUnit in nalUnits {
                 addDebugMessage(.rtpPacket, "NAL Unit: 类型=\(nalUnit.type), 大小=\(nalUnit.data.count) 字节")
-                // TODO: 将 NAL unit 传递给解码器
+
+                // 如果解码器已配置，解码 NAL unit
+                if isDecoderConfigured {
+                    do {
+                        try await decoder.decode(nalUnit: nalUnit, timestamp: packet.timestamp)
+                    } catch {
+                        addDebugMessage(.error, "解码错误: \(error.localizedDescription)")
+                    }
+                }
             }
         }
+    }
+
+    private func handleDecodedFrame(_ pixelBuffer: CVPixelBuffer, _ presentationTime: CMTime) async {
+        statistics.framesDecoded += 1
+        addDebugMessage(.info, "解码帧: \(statistics.framesDecoded)")
+        // TODO: 传递给渲染器
     }
 
     private func addDebugMessage(_ type: MessageType, _ content: String) {
