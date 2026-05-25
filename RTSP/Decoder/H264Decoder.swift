@@ -26,7 +26,14 @@ actor H264Decoder {
 
         await notifyDebug(DebugMessage(timestamp: Date(), type: .info, content: "配置解码器，SPS: \(sps.count) 字节，PPS: \(pps.count) 字节"))
 
+        // 打印 SPS/PPS 的十六进制用于调试
+        let spsHex = sps.map { String(format: "%02x", $0) }.joined()
+        let ppsHex = pps.map { String(format: "%02x", $0) }.joined()
+        await notifyDebug(DebugMessage(timestamp: Date(), type: .info, content: "SPS hex: \(spsHex)"))
+        await notifyDebug(DebugMessage(timestamp: Date(), type: .info, content: "PPS hex: \(ppsHex)"))
+
         // 创建 format description
+        // 注意：SPS/PPS 数据不应包含起始码（00 00 00 01 或 00 00 01）
         let parameterSetPointers: [UnsafePointer<UInt8>] = [
             sps.withUnsafeBytes { $0.baseAddress!.assumingMemoryBound(to: UInt8.self) },
             pps.withUnsafeBytes { $0.baseAddress!.assumingMemoryBound(to: UInt8.self) }
@@ -200,7 +207,18 @@ actor H264Decoder {
         )
 
         if status4 != noErr {
-            await notifyDebug(DebugMessage(timestamp: Date(), type: .error, content: "解码失败: \(status4)"))
+            let errorMessage: String
+            switch status4 {
+            case -12712:
+                errorMessage = "解码失败 (kVTVideoDecoderBadDataErr): NAL unit 数据损坏或格式错误"
+            case -12909:
+                errorMessage = "解码失败 (kVTVideoDecoderMalfunctionErr): 解码器故障"
+            case -12911:
+                errorMessage = "解码失败 (kVTVideoDecoderNotAvailableNowErr): 解码器暂时不可用"
+            default:
+                errorMessage = "解码失败: \(status4)"
+            }
+            await notifyDebug(DebugMessage(timestamp: Date(), type: .error, content: errorMessage))
         }
     }
 
