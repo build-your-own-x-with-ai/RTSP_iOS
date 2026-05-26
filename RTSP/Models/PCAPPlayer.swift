@@ -227,12 +227,20 @@ class PCAPParser {
         var offset = 24 // Skip PCAP file header
 
         while offset < data.count {
-            // Read packet header
+            // Read packet header (16 bytes)
             guard offset + 16 <= data.count else { break }
 
-            let ts_sec = data.withUnsafeBytes { $0.load(fromByteOffset: offset, as: UInt32.self) }
-            let ts_usec = data.withUnsafeBytes { $0.load(fromByteOffset: offset + 4, as: UInt32.self) }
-            let incl_len = data.withUnsafeBytes { $0.load(fromByteOffset: offset + 8, as: UInt32.self) }
+            // 使用安全的方式读取，避免内存对齐问题
+            var ts_sec: UInt32 = 0
+            var ts_usec: UInt32 = 0
+            var incl_len: UInt32 = 0
+
+            data.withUnsafeBytes { ptr in
+                let baseAddress = ptr.baseAddress!.advanced(by: offset)
+                memcpy(&ts_sec, baseAddress, 4)
+                memcpy(&ts_usec, baseAddress.advanced(by: 4), 4)
+                memcpy(&incl_len, baseAddress.advanced(by: 8), 4)
+            }
 
             offset += 16
 
