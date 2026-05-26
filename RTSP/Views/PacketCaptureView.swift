@@ -362,6 +362,9 @@ struct ExportView: View {
     @Environment(\.dismiss) var dismiss
     @State private var showShareSheet = false
     @State private var exportURL: URL?
+    @State private var showSaveAlert = false
+    @State private var fileName = ""
+    @StateObject private var fileManager = PCAPFileManager()
 
     var body: some View {
         NavigationView {
@@ -377,13 +380,32 @@ struct ExportView: View {
                 Text("将导出 \(capture.packets.count) 个数据包")
                     .foregroundColor(.gray)
 
+                Button(action: {
+                    fileName = "rtsp_capture_\(Int(Date().timeIntervalSince1970))"
+                    showSaveAlert = true
+                }) {
+                    HStack {
+                        Image(systemName: "square.and.arrow.down")
+                        Text("保存到 PCAP 库")
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding()
+                    .background(Color.green)
+                    .foregroundColor(.white)
+                    .cornerRadius(10)
+                }
+                .padding(.horizontal)
+
                 Button(action: exportPCAP) {
-                    Text("导出为 PCAP 文件")
-                        .frame(maxWidth: .infinity)
-                        .padding()
-                        .background(Color.blue)
-                        .foregroundColor(.white)
-                        .cornerRadius(10)
+                    HStack {
+                        Image(systemName: "square.and.arrow.up")
+                        Text("导出并分享")
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding()
+                    .background(Color.blue)
+                    .foregroundColor(.white)
+                    .cornerRadius(10)
                 }
                 .padding(.horizontal)
 
@@ -404,6 +426,23 @@ struct ExportView: View {
                     ShareSheet(items: [url])
                 }
             }
+            .alert("保存 PCAP", isPresented: $showSaveAlert) {
+                TextField("文件名", text: $fileName)
+                Button("取消", role: .cancel) {}
+                Button("保存") {
+                    saveToPCAPLibrary()
+                }
+            } message: {
+                Text("请输入文件名")
+            }
+        }
+    }
+
+    private func saveToPCAPLibrary() {
+        guard let pcapData = capture.exportToPCAP() else { return }
+
+        if let _ = fileManager.savePCAP(data: pcapData, name: fileName) {
+            dismiss()
         }
     }
 

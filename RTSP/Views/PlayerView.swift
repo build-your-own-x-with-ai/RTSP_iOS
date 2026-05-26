@@ -25,6 +25,13 @@ struct PlayerView: View {
                     Label("抓包", systemImage: "network")
                 }
                 .tag(1)
+
+            // PCAP 库标签页
+            PCAPLibraryView()
+                .tabItem {
+                    Label("PCAP 库", systemImage: "folder")
+                }
+                .tag(2)
         }
         .onAppear {
             viewModel.setPacketCapture(packetCapture)
