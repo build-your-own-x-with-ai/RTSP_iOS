@@ -25,16 +25,24 @@ class VideoRenderer: ObservableObject {
 
         // 创建 timebase 用于控制播放
         var timebase: CMTimebase?
-        CMTimebaseCreateWithSourceClock(
+        let status = CMTimebaseCreateWithSourceClock(
             allocator: kCFAllocatorDefault,
             sourceClock: CMClockGetHostTimeClock(),
             timebaseOut: &timebase
         )
 
-        if let timebase = timebase {
+        if status == noErr, let timebase = timebase {
             layer.controlTimebase = timebase
+
+            // 设置初始时间
             CMTimebaseSetTime(timebase, time: .zero)
+
+            // 立即开始播放（设置速率为 1.0）
             CMTimebaseSetRate(timebase, rate: 1.0)
+
+            print("📺 VideoRenderer: timebase 已配置，rate=\(CMTimebaseGetRate(timebase))")
+        } else {
+            print("📺 VideoRenderer: timebase 创建失败，status=\(status)")
         }
 
         // 监听错误
@@ -126,11 +134,19 @@ class VideoRenderer: ObservableObject {
             if frameCount == 1 {
                 notifyDebug(DebugMessage(timestamp: Date(), type: .info, content: "首帧已渲染到显示层"))
                 print("📺 VideoRenderer: 首帧已渲染，displayLayer.status=\(displayLayer.status.rawValue), frame=\(displayLayer.frame), error=\(String(describing: displayLayer.error))")
+            } else if frameCount % 30 == 0 {
+                print("📺 VideoRenderer: 已渲染 \(frameCount) 帧，status=\(displayLayer.status.rawValue), timebase rate=\(displayLayer.controlTimebase?.rate ?? 0)")
             }
         } else {
-            // 显示层未就绪，跳过这一帧
-            // 不要 flush，这会清空队列导致卡顿
-            // 只是简单地丢弃这一帧
+            // 显示层未就绪，刷新队列并重试
+            displayLayer.flush()
+            if displayLayer.isReadyForMoreMediaData {
+                displayLayer.enqueue(sampleBuffer)
+                updateFPS()
+                print("📺 VideoRenderer: 刷新后成功渲染帧 \(frameCount + 1)")
+            } else {
+                print("📺 VideoRenderer: 显示层未就绪，跳过帧 \(frameCount + 1)")
+            }
         }
     }
 

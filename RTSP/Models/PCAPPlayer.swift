@@ -82,9 +82,8 @@ class PCAPPlayer: ObservableObject {
         totalFrames = frames.count
         currentFrame = 0
 
-        if let firstFrame = frames.first {
-            duration = Double(frames.last?.timestamp ?? 0 - firstFrame.timestamp) / 90000.0
-        }
+        // 计算时长：假设 30 FPS
+        duration = Double(frames.count) / 30.0
 
         // 配置解码器
         if let sps = frames.first?.nalUnits.first(where: { $0.type == .sps }),
@@ -150,10 +149,8 @@ class PCAPPlayer: ObservableObject {
             try await decoder.decode(nalUnit: nalUnit, timestamp: frame.timestamp)
         }
 
-        // 更新当前时间
-        if let firstFrame = frames.first {
-            currentTime = Double(frame.timestamp - firstFrame.timestamp) / 90000.0
-        }
+        // 更新当前时间：基于帧索引，假设 30 FPS
+        currentTime = Double(index) / 30.0
     }
 
     private func parseRTPFromPCAP(_ data: Data) -> RTPPacket? {
