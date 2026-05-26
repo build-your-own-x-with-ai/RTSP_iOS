@@ -23,8 +23,19 @@ class VideoRenderer: ObservableObject {
         layer.videoGravity = .resizeAspect
         layer.backgroundColor = UIColor.black.cgColor
 
-        // 不设置 controlTimebase，让显示层自动管理时间
-        // 这样可以避免时间同步问题
+        // 创建 timebase 用于控制播放
+        var timebase: CMTimebase?
+        CMTimebaseCreateWithSourceClock(
+            allocator: kCFAllocatorDefault,
+            sourceClock: CMClockGetHostTimeClock(),
+            timebaseOut: &timebase
+        )
+
+        if let timebase = timebase {
+            layer.controlTimebase = timebase
+            CMTimebaseSetTime(timebase, time: .zero)
+            CMTimebaseSetRate(timebase, rate: 1.0)
+        }
 
         // 监听错误
         NotificationCenter.default.addObserver(
